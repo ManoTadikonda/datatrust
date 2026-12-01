@@ -3,7 +3,7 @@
 Live build log. Every claim here is backed by a command that was actually run.
 Anything authored but not executed is listed under **Not yet verified**.
 
-Last updated: 2026-11-23
+Last updated: 2026-12-01
 
 ---
 
@@ -20,7 +20,7 @@ Last updated: 2026-11-23
 
 | Phase | Status |
 |-------|--------|
-| 1 — Foundation | partial: config/logging/schema authored, Compose and CI missing |
+| 1 — Foundation | Compose, image, migration runner and CI done; stack unstarted locally |
 | 2 — Ingestion | generator done; Kafka and storage not started |
 | 3 — Contracts & quality | contracts done; quality engine not started |
 | 4 — Recovery | not started |
@@ -37,7 +37,10 @@ Commands run, with results:
 - `ruff check src tests` → **All checks passed**
 - `ruff format --check src tests` → **clean**
 - `mypy` → **no issues in 19 source files**
-- `pytest tests/unit` → **65 passed in 1.90s**
+- `pytest tests/unit` → **78 passed in 1.90s**
+- `pytest` (full) → **78 passed, 22 skipped** (integration skips with no server)
+- `python scripts/migrate.py --check-only` → **3 migrations, 68 statements, parsed cleanly**
+- `docker compose config -q` → **valid**
 
 Implemented:
 
@@ -78,12 +81,14 @@ same reason.
    passing referential integrity checks.
 4. **The generator never emitted v1 orders**, so the backward-compatibility
    path was never exercised by real data. Now mixed at `v1_order_rate`.
+5. **A fact table's constraint was named for a table that does not exist.**
+   `fact_inventory_movements` carried `fact_inventory_idempotency_uniq`. Found
+   by a test asserting every fact table has an idempotency constraint.
 
 ## Outstanding
 
 Not started, in rough dependency order:
 
-- `docker-compose.yml`, `Makefile`, `.dockerignore`, CI workflow, pre-commit
 - Storage layer (psycopg) and Parquet writers
 - Kafka producer/consumer, offset checkpointing, batch bookkeeping
 - Quality engine (0 of 10 check classes)
@@ -99,11 +104,14 @@ Not started, in rough dependency order:
 
 ## Not yet verified
 
-- **No SQL has ever been executed.** All three migrations (~490 lines) are
-  authored but unrun; syntax, triggers, and CHECK constraints are unconfirmed.
-  Blocked on Docker Desktop first-run setup.
-- No integration, end-to-end, or scenario tests exist — unit tests only.
-- No service has been started.
+- **No SQL has been executed on this machine.** Docker Desktop still has not
+  completed first-run setup, so the stack has never started locally.
+  Mitigated two ways: the migrations are parsed against the real PostgreSQL
+  grammar (libpg_query) in the unit suite, and CI runs a PostgreSQL service
+  that executes them and the 22 schema-invariant tests. Local execution
+  remains unverified.
+- No end-to-end or scenario tests exist yet.
+- The application image builds only in CI; it has not been built locally.
 - The `require_transition_audit` trigger matches an audit row within a
   5-second window. That is a heuristic, not a true invariant, and is
   race-prone. It needs replacing with a transition-id link.
