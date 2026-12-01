@@ -144,7 +144,7 @@ CREATE TABLE analytics.fact_inventory_movements (
     recovery_run_id   UUID,
     loaded_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
 
-    CONSTRAINT fact_inventory_idempotency_uniq UNIQUE (idempotency_key)
+    CONSTRAINT fact_inventory_movements_idempotency_uniq UNIQUE (idempotency_key)
 );
 
 CREATE INDEX fact_inventory_product_idx ON analytics.fact_inventory_movements (product_id, moved_date);

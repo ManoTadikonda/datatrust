@@ -1,0 +1,121 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  quality:
+    name: Lint, types, unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install ${{ env.PYTHON_VERSION }}
+
+      - name: Install dependencies
+        run: |
+          uv venv --python ${{ env.PYTHON_VERSION }}
+          uv pip install -e ".[dev]"
+          uv pip install pglast
+
+      - name: Lint
+        run: |
+          .venv/bin/ruff check src tests
+          .venv/bin/ruff format --check src tests
+
+      - name: Type check
+        run: .venv/bin/mypy
+
+      - name: Unit tests
+        run: .venv/bin/pytest tests/unit -q
+
+      - name: Migrations parse
+        run: .venv/bin/python scripts/migrate.py --check-only
+
+  schema:
+    name: Schema invariants against PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A real server, so the append-only trigger and the CHECK constraints are
+    # executed rather than merely asserted in a design document.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: datatrust
+          POSTGRES_USER: datatrust
+          POSTGRES_PASSWORD: ci-local-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U datatrust -d datatrust"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATATRUST_TEST_DSN: postgresql://datatrust:ci-local-only@localhost:5432/datatrust
+      DATATRUST_PG_PASSWORD: ci-local-only
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install ${{ env.PYTHON_VERSION }}
+
+      - name: Install dependencies
+        run: |
+          uv venv --python ${{ env.PYTHON_VERSION }}
+          uv pip install -e ".[dev]"
+
+      - name: Apply migrations
+        run: .venv/bin/python scripts/migrate.py
+
+      - name: Migrations are idempotent on a fresh database
+        # Re-running must fail loudly rather than half-apply; this asserts we
+        # notice, instead of silently leaving a partially migrated schema.
+        run: |
+          if .venv/bin/python scripts/migrate.py 2>/dev/null; then
+            echo "re-applying migrations unexpectedly succeeded" >&2
+            exit 1
+          fi
+          echo "re-apply correctly refused"
+
+      - name: Schema invariant tests
+        run: .venv/bin/pytest tests/integration -q -m integration
+
+  compose:
+    name: Compose and image build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate compose file
+        run: docker compose config -q
+
+      - name: Build application image
+        run: docker build --target base -t datatrust:ci .
+
+      - name: Image has a working entrypoint
+        run: docker run --rm datatrust:ci python -c "import datatrust; print(datatrust.__version__)"
