@@ -23,7 +23,7 @@ Last updated: 2026-12-04
 | 1 — Foundation | **complete and green in CI**; stack unstarted locally |
 | 2 — Ingestion | **pipeline, storage, Kafka adapter and CLI done** |
 | 3 — Contracts & quality | **contracts, 11 checks, incidents and triage done** |
-| 4 — Recovery | not started |
+| 4 — Recovery | **strategies, verification and engine done** |
 | 5 — Failure Lab | not started |
 | 6 — Lineage & observability | not started |
 | 7 — Spark & Airflow | not started |
@@ -37,8 +37,8 @@ Commands run, with results:
 - `ruff check src tests` → **All checks passed**
 - `ruff format --check src tests` → **clean**
 - `mypy` → **no issues in 19 source files**
-- `pytest tests/unit` → **202 passed in 2.44s**
-- `pytest` (full) → **202 passed, 32 skipped** (integration skips with no server)
+- `pytest tests/unit` → **240 passed in 3.10s**
+- `pytest` (full) → **240 passed, 32 skipped** (integration skips with no server)
 - `python scripts/migrate.py --check-only` → **3 migrations, 68 statements, parsed cleanly**
 - `docker compose config -q` → **valid**
 
@@ -112,7 +112,12 @@ same reason.
 9. **Triaged incidents skipped QUARANTINED.** Missing-field incidents went
    straight to MANUAL_REVIEW even though ingestion had isolated the records,
    so the audit trail lost the fact that the data was ever quarantined.
-10. **The Kafka consumer would crash on a tombstone.** `message.value()`
+10. **The recovery engine crashed instead of retrying.** A strategy that
+    failed before the VERIFYING transition left the incident still in
+    RECOVERING, and the retry path attempted RECOVERING -> RECOVERING, which
+    the state machine correctly refuses. The first failed attempt raised
+    rather than retrying — the opposite of what a retry path exists for.
+11. **The Kafka consumer would crash on a tombstone.** `message.value()`
    returns `None` for a null-valued record on a compacted topic. Surfaced
    only because CI installs the full dependency set and so type-checks
    against real confluent-kafka stubs, where a local venv built piecemeal did
