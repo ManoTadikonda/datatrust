@@ -3,7 +3,7 @@
 Live build log. Every claim here is backed by a command that was actually run.
 Anything authored but not executed is listed under **Not yet verified**.
 
-Last updated: 2026-12-01
+Last updated: 2026-12-04
 
 ---
 
@@ -20,7 +20,7 @@ Last updated: 2026-12-01
 
 | Phase | Status |
 |-------|--------|
-| 1 — Foundation | Compose, image, migration runner and CI done; stack unstarted locally |
+| 1 — Foundation | **complete and green in CI**; stack unstarted locally |
 | 2 — Ingestion | generator done; Kafka and storage not started |
 | 3 — Contracts & quality | contracts done; quality engine not started |
 | 4 — Recovery | not started |
@@ -41,6 +41,19 @@ Commands run, with results:
 - `pytest` (full) → **78 passed, 22 skipped** (integration skips with no server)
 - `python scripts/migrate.py --check-only` → **3 migrations, 68 statements, parsed cleanly**
 - `docker compose config -q` → **valid**
+
+**CI run 2 (commit `3aa2252`) — all three jobs green:**
+
+| Job | Result |
+|-----|--------|
+| Lint, types, unit tests | success (18s) |
+| Schema invariants against PostgreSQL 16 | success (28s) |
+| Compose and image build | success (39s) |
+
+The schema job applied all three migrations to a live PostgreSQL service and
+ran the 22 invariant tests. The append-only trigger, the
+RESOLVED-requires-verification constraint, and idempotent replay are therefore
+executed behaviour, not design intent.
 
 Implemented:
 
@@ -84,6 +97,10 @@ same reason.
 5. **A fact table's constraint was named for a table that does not exist.**
    `fact_inventory_movements` carried `fact_inventory_idempotency_uniq`. Found
    by a test asserting every fact table has an idempotency constraint.
+6. **The Dockerfile copied an untracked directory.** `configs/` existed
+   locally but held no tracked files, and git does not track empty
+   directories, so the image build failed on a fresh clone. Found by CI; now
+   guarded by a test asserting every COPY source is tracked.
 
 ## Outstanding
 
