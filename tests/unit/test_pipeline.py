@@ -344,3 +344,52 @@ class TestBatchOutcome:
         outcome = pipeline.run_once()
         total = sum(b["last"] - b["first"] + 1 for b in outcome.offset_range.values())
         assert total == 10
+
+
+class TestTombstonesAndEmptyRecords:
+    """A null-valued record is legitimate on a compacted topic.
+
+    confluent-kafka returns ``None`` from ``message.value()`` for one. Before
+    this was handled, such a record would have crashed the consumer rather
+    than being accounted for.
+    """
+
+    def test_empty_payload_is_quarantined_not_crashed(self, broker, repo, settings) -> None:
+        broker.producer().send(TOPIC, b"", key=b"deleted-key")
+        pipeline, _ = _pipeline(broker, repo, settings)
+        outcome = pipeline.run_once()
+
+        assert outcome.quarantined_count == 1
+        assert outcome.accepted_count == 0
+        assert repo.quarantine[0].evidence[0]["error_type"] == "empty_payload"
+
+    def test_empty_payload_is_distinct_from_malformed_json(self, broker, repo, settings) -> None:
+        """Different causes need different evidence, or triage goes wrong."""
+        broker.producer().send(TOPIC, b"", key=b"a")
+        broker.producer().send(TOPIC, b"{oops", key=b"b")
+        pipeline, _ = _pipeline(broker, repo, settings)
+        pipeline.run_once()
+
+        error_types = {record.evidence[0]["error_type"] for record in repo.quarantine}
+        assert error_types == {"empty_payload", "json_decode_error"}
+
+    def test_a_tombstone_does_not_stall_the_partition(self, broker, repo, settings) -> None:
+        broker.producer().send(TOPIC, b"", key=b"tombstone")
+        _produce(broker, _events(6))
+        pipeline, _ = _pipeline(broker, repo, settings)
+        outcome = pipeline.run_once()
+
+        assert outcome.accepted_count == 6
+        assert outcome.quarantined_count == 1
+        assert outcome.accounted_for
+
+    def test_coordinates_survive_for_replay(self, broker, repo, settings) -> None:
+        """Quarantined tombstones must still be locatable in the log."""
+        broker.producer().send(TOPIC, b"", key=b"t")
+        pipeline, _ = _pipeline(broker, repo, settings)
+        pipeline.run_once()
+
+        record = repo.quarantine[0]
+        assert record.kafka_topic == TOPIC
+        assert record.kafka_offset == 0
+        assert record.kafka_partition is not None

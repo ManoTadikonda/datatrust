@@ -21,7 +21,7 @@ Last updated: 2026-12-04
 | Phase | Status |
 |-------|--------|
 | 1 — Foundation | **complete and green in CI**; stack unstarted locally |
-| 2 — Ingestion | generator done; Kafka and storage not started |
+| 2 — Ingestion | **pipeline, storage, Kafka adapter and CLI done** |
 | 3 — Contracts & quality | contracts done; quality engine not started |
 | 4 — Recovery | not started |
 | 5 — Failure Lab | not started |
@@ -37,8 +37,8 @@ Commands run, with results:
 - `ruff check src tests` → **All checks passed**
 - `ruff format --check src tests` → **clean**
 - `mypy` → **no issues in 19 source files**
-- `pytest tests/unit` → **78 passed in 1.90s**
-- `pytest` (full) → **78 passed, 22 skipped** (integration skips with no server)
+- `pytest tests/unit` → **122 passed in 2.20s**
+- `pytest` (full) → **122 passed, 32 skipped** (integration skips with no server)
 - `python scripts/migrate.py --check-only` → **3 migrations, 68 statements, parsed cleanly**
 - `docker compose config -q` → **valid**
 
@@ -101,6 +101,15 @@ same reason.
    locally but held no tracked files, and git does not track empty
    directories, so the image build failed on a fresh clone. Found by CI; now
    guarded by a test asserting every COPY source is tracked.
+7. **The batch accounting invariant was tautological.** `duplicate_count` is
+   derived as the complement of `accepted_count`, so the sum always equalled
+   `record_count` no matter what the write path did. The pipeline now reads
+   back how many rows actually carry the batch id and compares.
+8. **The Kafka consumer would crash on a tombstone.** `message.value()`
+   returns `None` for a null-valued record on a compacted topic. Surfaced
+   only because CI installs the full dependency set and so type-checks
+   against real confluent-kafka stubs, where a local venv built piecemeal did
+   not. Tombstones are now quarantined with their coordinates intact.
 
 ## Outstanding
 

@@ -319,6 +319,18 @@ class IngestionPipeline:
         self, record: ConsumerRecord
     ) -> tuple[EventEnvelope | None, list[ValidationFailure]]:
         """Turn bytes into an envelope, or explain why that is impossible."""
+        if not record.value:
+            # Empty or tombstoned record. Reported distinctly because "not
+            # valid JSON" would send an operator looking for a malformed
+            # producer when the real answer is a null-valued key.
+            return None, [
+                ValidationFailure(
+                    field_path="<root>",
+                    message="record has no payload (empty value or tombstone)",
+                    error_type="empty_payload",
+                )
+            ]
+
         try:
             text = record.value.decode("utf-8")
         except UnicodeDecodeError as exc:

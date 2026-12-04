@@ -172,13 +172,34 @@ class KafkaConsumer:
                 # caller apply its bounded retry rather than losing the batch.
                 msg = f"kafka consume error: {error}"
                 raise TransientError(msg)
+            topic = message.topic()
+            partition = message.partition()
+            offset = message.offset()
+            if topic is None or partition is None or offset is None:
+                # Without coordinates a record cannot be checkpointed or
+                # replayed, so there is no safe way to account for it.
+                msg = (
+                    "kafka returned a record without coordinates "
+                    f"(topic={topic!r}, partition={partition!r}, offset={offset!r})"
+                )
+                raise TransientError(msg)
+
+            value = message.value()
+            if value is None:
+                # A null value is a tombstone: a legitimate record on a
+                # compacted topic marking a key as deleted. DataTrust has no
+                # delete semantics in the raw evidence table, so it is routed
+                # to quarantine with its coordinates intact rather than
+                # crashing the consumer or being silently dropped.
+                value = b""
+
             records.append(
                 ConsumerRecord(
-                    topic=message.topic(),
-                    partition=message.partition(),
-                    offset=message.offset(),
+                    topic=topic,
+                    partition=partition,
+                    offset=offset,
                     key=message.key(),
-                    value=message.value(),
+                    value=value,
                     timestamp_ms=message.timestamp()[1],
                 )
             )
