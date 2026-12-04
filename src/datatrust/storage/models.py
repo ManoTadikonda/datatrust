@@ -10,43 +10,12 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from datetime import datetime
-from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
 from datatrust.contracts.base import EventEnvelope, EventType
+from datatrust.enums import BatchStatus, FailureCategory
 from datatrust.ingestion.broker import ConsumerRecord, TopicPartition
-
-
-class FailureCategory(StrEnum):
-    """Mirrors ``datatrust.failure_category`` in the SQL schema.
-
-    Kept in sync by a test: a value here with no counterpart in the enum would
-    fail at insert time, in production, on the unhappy path.
-    """
-
-    DUPLICATE_EVENT = "DUPLICATE_EVENT"
-    SCHEMA_DRIFT = "SCHEMA_DRIFT"
-    MISSING_REQUIRED_FIELD = "MISSING_REQUIRED_FIELD"
-    LATE_ARRIVING_DATA = "LATE_ARRIVING_DATA"
-    CONSUMER_INTERRUPTION = "CONSUMER_INTERRUPTION"
-    PROCESSING_FAILURE = "PROCESSING_FAILURE"
-    FINANCIAL_RECONCILIATION = "FINANCIAL_RECONCILIATION"
-    DOWNSTREAM_CORRUPTION = "DOWNSTREAM_CORRUPTION"
-    REFERENTIAL_INTEGRITY = "REFERENTIAL_INTEGRITY"
-    FRESHNESS_VIOLATION = "FRESHNESS_VIOLATION"
-    VOLUME_ANOMALY = "VOLUME_ANOMALY"
-    RANGE_VIOLATION = "RANGE_VIOLATION"
-    NULL_VIOLATION = "NULL_VIOLATION"
-
-
-class BatchStatus(StrEnum):
-    """Mirrors ``datatrust.batch_status``."""
-
-    OPEN = "OPEN"
-    COMMITTED = "COMMITTED"
-    FAILED = "FAILED"
-    REPLAYED = "REPLAYED"
 
 
 @dataclass(frozen=True, slots=True)

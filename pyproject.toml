@@ -38,6 +38,7 @@ dev = [
     "testcontainers[postgres,kafka]>=4.8,<5",
     # Config-consistency tests parse configs/*.yml; without this they skip.
     "pyyaml>=6.0,<7",
+    "types-PyYAML>=6.0,<7",
     # Parses migrations with the real PostgreSQL grammar (libpg_query).
     "pglast>=7,<9",
 ]
