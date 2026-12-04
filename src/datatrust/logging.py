@@ -35,13 +35,18 @@ def configure_logging(settings: Settings | None = None) -> None:
         structlog.stdlib.add_logger_name,
         structlog.processors.TimeStamper(fmt="iso", utc=True),
         structlog.processors.StackInfoRenderer(),
-        structlog.processors.format_exc_info,
     ]
-    renderer: structlog.typing.Processor = (
-        structlog.processors.JSONRenderer()
-        if settings.log_format is LogFormat.JSON
-        else structlog.dev.ConsoleRenderer(colors=True)
-    )
+
+    renderer: structlog.typing.Processor
+    if settings.log_format is LogFormat.JSON:
+        # JSON output needs the traceback flattened into a string field.
+        shared.append(structlog.processors.format_exc_info)
+        renderer = structlog.processors.JSONRenderer()
+    else:
+        # ConsoleRenderer formats exceptions itself and warns if the traceback
+        # has already been consumed, so it must not be preceded by
+        # format_exc_info.
+        renderer = structlog.dev.ConsoleRenderer(colors=True)
 
     structlog.configure(
         processors=[*shared, renderer],
