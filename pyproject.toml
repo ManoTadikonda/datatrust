@@ -36,6 +36,10 @@ dev = [
     "mypy>=1.11,<2",
     "pre-commit>=4.0,<5",
     "testcontainers[postgres,kafka]>=4.8,<5",
+    # Config-consistency tests parse configs/*.yml; without this they skip.
+    "pyyaml>=6.0,<7",
+    # Parses migrations with the real PostgreSQL grammar (libpg_query).
+    "pglast>=7,<9",
 ]
 
 [project.scripts]

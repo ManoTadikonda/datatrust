@@ -27,7 +27,6 @@ help: ## Show this help
 venv: ## Create the virtualenv and install dev dependencies
 	$(UV) venv --python 3.12
 	$(UV) pip install -e ".[dev,dashboard]"
-	$(UV) pip install pglast
 
 # --- quality ----------------------------------------------------------------
 

@@ -33,7 +33,6 @@ jobs:
         run: |
           uv venv --python ${{ env.PYTHON_VERSION }}
           uv pip install -e ".[dev]"
-          uv pip install pglast
 
       - name: Lint
         run: |

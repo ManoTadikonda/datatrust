@@ -1,0 +1,120 @@
+# ---------------------------------------------------------------------------
+# Quality check configuration.
+#
+# The spec requires checks to be configurable, so thresholds live here rather
+# than in code. Each entry seeds a row in datatrust.quality_checks; `config`
+# is passed to the check implementation verbatim.
+#
+# severity drives incident triage, not whether the check runs. A check that
+# fails always produces structured evidence; severity decides who cares.
+# ---------------------------------------------------------------------------
+
+version: 1
+
+checks:
+  - check_id: missing_required_field
+    description: Required contract fields are present and non-empty.
+    failure_category: MISSING_REQUIRED_FIELD
+    severity: HIGH
+    enabled: true
+    config: {}
+
+  - check_id: null_violation
+    description: Columns declared NOT NULL in the contract are not null.
+    failure_category: NULL_VIOLATION
+    severity: HIGH
+    enabled: true
+    config: {}
+
+  - check_id: duplicate_business_key
+    description: No two accepted events share an idempotency key.
+    failure_category: DUPLICATE_EVENT
+    severity: MEDIUM
+    enabled: true
+    config:
+      # Duplicates are expected under at-least-once delivery and are normally
+      # absorbed silently by the unique constraint. An incident is raised only
+      # when the rate suggests a producer fault rather than a replay.
+      rate_threshold: 0.02
+
+  - check_id: numeric_range
+    description: Monetary and quantity fields fall inside plausible bounds.
+    failure_category: RANGE_VIOLATION
+    severity: MEDIUM
+    enabled: true
+    config:
+      max_order_amount: "100000.00"
+      max_line_quantity: 1000
+      min_amount: "0.00"
+
+  - check_id: schema_incompatible
+    description: Event schema version is registered and readable.
+    failure_category: SCHEMA_DRIFT
+    severity: CRITICAL
+    enabled: true
+    config:
+      # Never auto-repair a schema change: deciding what a new field means is
+      # a human judgement, not a replay.
+      recovery_eligible: false
+
+  - check_id: referential_integrity
+    description: Payments reference known orders; refunds reference known payments.
+    failure_category: REFERENTIAL_INTEGRITY
+    severity: HIGH
+    enabled: true
+    config:
+      # A payment may legitimately arrive before its order under partitioned
+      # delivery, so tolerate a grace window before raising.
+      grace_period_minutes: 10
+
+  - check_id: freshness
+    description: Curated datasets have been updated within their SLA.
+    failure_category: FRESHNESS_VIOLATION
+    severity: MEDIUM
+    enabled: true
+    config:
+      sla_minutes: 15
+
+  - check_id: volume_anomaly
+    description: Event volume per window is within the expected band.
+    failure_category: VOLUME_ANOMALY
+    severity: LOW
+    enabled: true
+    config:
+      window_minutes: 5
+      # Standard deviations from the trailing mean before flagging.
+      sigma: 3.0
+      # Below this count the sample is too small for the band to mean anything.
+      min_sample: 50
+
+  - check_id: late_arrival
+    description: Events arrive within the lateness watermark.
+    failure_category: LATE_ARRIVING_DATA
+    severity: LOW
+    enabled: true
+    config:
+      watermark_minutes: 60
+      # Past this, the aggregate the event belongs to has already been
+      # published and must be rebuilt rather than incrementally updated.
+      rebuild_threshold_minutes: 1440
+
+  - check_id: financial_reconciliation
+    description: Order, payment, and refund totals agree.
+    failure_category: FINANCIAL_RECONCILIATION
+    severity: CRITICAL
+    enabled: true
+    config:
+      # Cent-level tolerance only; anything larger is a real discrepancy.
+      tolerance: "0.01"
+      # Money is never silently repaired. A mismatch goes to a human.
+      recovery_eligible: false
+
+  - check_id: downstream_corruption
+    description: Curated partitions reconcile against their trusted sources.
+    failure_category: DOWNSTREAM_CORRUPTION
+    severity: HIGH
+    enabled: true
+    config:
+      # Rebuilding from immutable raw evidence is safe and idempotent.
+      recovery_eligible: true
+      recovery_strategy: rebuild_partition
