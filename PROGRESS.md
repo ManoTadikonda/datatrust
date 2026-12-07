@@ -25,7 +25,7 @@ Last updated: 2026-12-04
 | 3 — Contracts & quality | **contracts, 11 checks, incidents and triage done** |
 | 4 — Recovery | **strategies, verification and engine done** |
 | 5 — Failure Lab | **all eight scenarios implemented and passing** |
-| 6 — Lineage & observability | not started |
+| 6 — Lineage & observability | **lineage, trust, metrics and dashboard done** |
 | 7 — Spark & Airflow | not started |
 | 8 — Performance | generator benchmarked only |
 | 9 — Portfolio polish | not started |
@@ -37,8 +37,8 @@ Commands run, with results:
 - `ruff check src tests` → **All checks passed**
 - `ruff format --check src tests` → **clean**
 - `mypy` → **no issues in 19 source files**
-- `pytest tests/unit` → **270 passed in 3.29s**
-- `pytest` (full) → **270 passed, 32 skipped** (integration skips with no server)
+- `pytest tests/unit` → **314 passed in 3.4s**
+- `pytest` (full) → **314 passed, 32 skipped** (integration skips with no server)
 - `python scripts/migrate.py --check-only` → **3 migrations, 68 statements, parsed cleanly**
 - `docker compose config -q` → **valid**
 
@@ -141,7 +141,16 @@ vacuous.
     RECOVERING, and the retry path attempted RECOVERING -> RECOVERING, which
     the state machine correctly refuses. The first failed attempt raised
     rather than retrying — the opposite of what a retry path exists for.
-11. **The Kafka consumer would crash on a tombstone.** `message.value()`
+11. **Trust treated FAILED like RESOLVED.** Both are terminal, so a failed
+    recovery silently cleared its dataset's trust status. But only RESOLVED
+    carries passing verification; FAILED means the repair could not succeed
+    and the data is still wrong with nobody on it. Such a dataset now reads
+    UNTRUSTED, which is the case most deserving of a red marker.
+12. **Editable installs went stale on every new subpackage.** Hatchling's
+    import hook caches its module map at install time, so adding `lineage/`
+    broke every `datatrust` import until reinstall. Now `src/` goes straight
+    onto sys.path.
+13. **The Kafka consumer would crash on a tombstone.** `message.value()`
    returns `None` for a null-valued record on a compacted topic. Surfaced
    only because CI installs the full dependency set and so type-checks
    against real confluent-kafka stubs, where a local venv built piecemeal did
