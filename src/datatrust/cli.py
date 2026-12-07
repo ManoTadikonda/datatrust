@@ -26,6 +26,8 @@ app = typer.Typer(
 )
 ingest_app = typer.Typer(help="Ingestion worker commands.", no_args_is_help=True)
 app.add_typer(ingest_app, name="ingest")
+lab_app = typer.Typer(help="Failure Lab: reproducible failure injection.", no_args_is_help=True)
+app.add_typer(lab_app, name="lab")
 
 console = Console()
 logger = get_logger(__name__)
@@ -187,6 +189,83 @@ def demo(
             f"\n[yellow]quarantine sample[/yellow]: {sample.failure_category.value} — "
             f"{sample.evidence[0]['field_path']}: {sample.evidence[0]['message']}"
         )
+
+
+@lab_app.command("list")
+def lab_list() -> None:
+    """List the available failure scenarios."""
+    from datatrust.lab import SCENARIOS
+
+    table = Table(title="Failure Lab scenarios")
+    table.add_column("id", style="cyan")
+    table.add_column("scenario")
+    for scenario_id, (name, _) in sorted(SCENARIOS.items()):
+        table.add_row(scenario_id, name)
+    console.print(table)
+
+
+@lab_app.command("run")
+def lab_run(
+    scenario: Annotated[str, typer.Option(help="Scenario id (S1..S8), or 'all'.")] = "all",
+    seed: Annotated[int, typer.Option(help="Seed, for a reproducible run.")] = 20261206,
+    verbose: Annotated[bool, typer.Option(help="Show every assertion.")] = False,
+) -> None:
+    """Inject failures and report what the system actually did.
+
+    Exits non-zero if any scenario did not behave as predicted, so this is
+    usable as a check in CI rather than only as a demo.
+    """
+    from datatrust.lab import ScenarioStatus, overall_status, run_all, run_scenario
+
+    settings = get_settings()
+    configure_logging(settings)
+
+    results = run_all(seed=seed) if scenario == "all" else [run_scenario(scenario, seed=seed)]
+
+    table = Table(title=f"Failure Lab (seed {seed})")
+    table.add_column("id", style="cyan")
+    table.add_column("scenario")
+    table.add_column("status")
+    table.add_column("checks", justify="right")
+    table.add_column("ms", justify="right")
+
+    colours = {
+        ScenarioStatus.PASSED: "green",
+        ScenarioStatus.FAILED: "red",
+        ScenarioStatus.INCONCLUSIVE: "yellow",
+        ScenarioStatus.ERRORED: "red",
+    }
+    for result in results:
+        passed = sum(1 for assertion in result.assertions if assertion.passed)
+        colour = colours[result.status]
+        table.add_row(
+            result.scenario_id,
+            result.name,
+            f"[{colour}]{result.status.value}[/{colour}]",
+            f"{passed}/{len(result.assertions)}",
+            str(result.duration_ms or 0),
+        )
+    console.print(table)
+
+    for result in results:
+        if verbose or result.failed_assertions or result.error:
+            console.print(f"\n[bold]{result.scenario_id} {result.name}[/bold]")
+            console.print(f"  expected: {result.expected_behaviour}")
+            console.print(f"  policy:   {result.recovery_policy}")
+            if result.incident_trail:
+                console.print(f"  trail:    {' -> '.join(result.incident_trail)}")
+            if result.error:
+                console.print(f"  [red]error: {result.error}[/red]")
+            for assertion in result.assertions if verbose else result.failed_assertions:
+                mark = "green" if assertion.passed else "red"
+                console.print(f"  [{mark}]{assertion.render()}[/{mark}]")
+            for note in result.notes:
+                console.print(f"  note: {note}")
+
+    status = overall_status(results)
+    console.print(f"\noverall: [bold]{status.value}[/bold]")
+    if status is not ScenarioStatus.PASSED:
+        raise typer.Exit(code=1)
 
 
 if __name__ == "__main__":

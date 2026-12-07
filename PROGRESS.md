@@ -24,7 +24,7 @@ Last updated: 2026-12-04
 | 2 — Ingestion | **pipeline, storage, Kafka adapter and CLI done** |
 | 3 — Contracts & quality | **contracts, 11 checks, incidents and triage done** |
 | 4 — Recovery | **strategies, verification and engine done** |
-| 5 — Failure Lab | not started |
+| 5 — Failure Lab | **all eight scenarios implemented and passing** |
 | 6 — Lineage & observability | not started |
 | 7 — Spark & Airflow | not started |
 | 8 — Performance | generator benchmarked only |
@@ -37,8 +37,8 @@ Commands run, with results:
 - `ruff check src tests` → **All checks passed**
 - `ruff format --check src tests` → **clean**
 - `mypy` → **no issues in 19 source files**
-- `pytest tests/unit` → **240 passed in 3.10s**
-- `pytest` (full) → **240 passed, 32 skipped** (integration skips with no server)
+- `pytest tests/unit` → **270 passed in 3.29s**
+- `pytest` (full) → **270 passed, 32 skipped** (integration skips with no server)
 - `python scripts/migrate.py --check-only` → **3 migrations, 68 statements, parsed cleanly**
 - `docker compose config -q` → **valid**
 
@@ -79,6 +79,30 @@ with O(1) indexes:
 
 The unit suite dropped from 80s to 1.9s as a side effect — it was slow for the
 same reason.
+
+## Failure Lab
+
+`datatrust lab run` runs all eight scenarios, each in an isolated lab driving
+the real pipeline, quality engine, incident manager and recovery engine.
+Measured on this host, seed 20261206:
+
+| id | scenario | status | assertions |
+|----|----------|--------|-----------|
+| S1 | Duplicate events | PASSED | 5/5 |
+| S2 | Schema drift | PASSED | 6/6 |
+| S3 | Missing required fields | PASSED | 6/6 |
+| S4 | Late-arriving data | PASSED | 6/6 |
+| S5 | Consumer interruption | PASSED | 5/5 |
+| S6 | Processing failure | PASSED | 6/6 |
+| S7 | Financial reconciliation failure | PASSED | 6/6 |
+| S8 | Downstream data corruption | PASSED | 8/8 |
+
+S7 passes by *refusing* to repair. That is the correct behaviour, not a gap.
+
+Two tests deliberately sabotage the system to prove the lab is not rigged:
+disabling the idempotency guard makes S1 fail, and permitting money to be
+auto-recovered makes S7 fail. Without those, every scenario result could be
+vacuous.
 
 ## Bugs found by the test suite
 

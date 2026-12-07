@@ -103,6 +103,16 @@ migrate: ## Apply the SQL migrations to the running Postgres
 migrate-check: ## Parse the migrations without a server
 	$(PY) scripts/migrate.py --check-only
 
+# --- failure lab ------------------------------------------------------------
+
+.PHONY: lab
+lab: ## Run every Failure Lab scenario
+	DATATRUST_LOG_LEVEL=ERROR $(VENV)/bin/datatrust lab run --scenario all
+
+.PHONY: lab-verbose
+lab-verbose: ## Run the Failure Lab, showing every assertion
+	DATATRUST_LOG_LEVEL=ERROR $(VENV)/bin/datatrust lab run --scenario all --verbose
+
 # --- verification -----------------------------------------------------------
 
 .PHONY: verify
@@ -111,3 +121,4 @@ verify: ## Everything CI runs
 	$(MAKE) typecheck
 	$(MAKE) test
 	$(MAKE) migrate-check
+	$(MAKE) lab

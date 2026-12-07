@@ -48,6 +48,17 @@ jobs:
       - name: Migrations parse
         run: .venv/bin/python scripts/migrate.py --check-only
 
+      - name: Failure Lab scenarios
+        # Runs all eight scenarios and exits non-zero if any did not behave as
+        # predicted, so the project's headline claim is checked on every push
+        # rather than demonstrated once by hand.
+        env:
+          DATATRUST_LOG_LEVEL: ERROR
+        run: .venv/bin/datatrust lab run --scenario all
+
+      - name: Failure Lab tests
+        run: .venv/bin/pytest tests/failure_scenarios -q
+
   schema:
     name: Schema invariants against PostgreSQL
     runs-on: ubuntu-latest
