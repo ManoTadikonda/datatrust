@@ -30,6 +30,10 @@ venv: ## Create the virtualenv and install dev dependencies
 
 # --- quality ----------------------------------------------------------------
 
+.PHONY: reinstall
+reinstall: ## Refresh the editable install (needed after adding a subpackage)
+	$(UV) pip install -e . --no-deps
+
 .PHONY: lint
 lint: ## Lint and check formatting
 	$(RUFF) check src tests

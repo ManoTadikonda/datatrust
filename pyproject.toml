@@ -49,17 +49,6 @@ datatrust = "datatrust.cli:app"
 [tool.hatch.build.targets.wheel]
 packages = ["src/datatrust"]
 
-# Editable installs put `src/` straight onto sys.path instead of generating an
-# import hook that maps each module individually. That hook caches its map at
-# install time, so adding a new subpackage silently broke every `datatrust`
-# import until the package was reinstalled — a confusing failure that looked
-# like the code was wrong.
-[tool.hatch.build.targets.wheel.sources]
-"src" = ""
-
-[tool.hatch.build.targets.editable]
-dev-mode-dirs = ["src"]
-
 
 [tool.ruff]
 line-length = 100

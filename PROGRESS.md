@@ -3,7 +3,7 @@
 Live build log. Every claim here is backed by a command that was actually run.
 Anything authored but not executed is listed under **Not yet verified**.
 
-Last updated: 2026-12-04
+Last updated: 2026-12-08
 
 ---
 
@@ -27,8 +27,8 @@ Last updated: 2026-12-04
 | 5 — Failure Lab | **all eight scenarios implemented and passing** |
 | 6 — Lineage & observability | **lineage, trust, metrics and dashboard done** |
 | 7 — Spark & Airflow | not started |
-| 8 — Performance | generator benchmarked only |
-| 9 — Portfolio polish | not started |
+| 8 — Performance | **reproducible benchmark script; 10k/100k/1M measured** |
+| 9 — Portfolio polish | **README, architecture, decisions, interview guide done** |
 
 ## Completed and verified
 
@@ -41,6 +41,21 @@ Commands run, with results:
 - `pytest` (full) → **314 passed, 32 skipped** (integration skips with no server)
 - `python scripts/migrate.py --check-only` → **3 migrations, 68 statements, parsed cleanly**
 - `docker compose config -q` → **valid**
+- `python benchmarks/run.py --sizes 10000 100000 1000000` → see below
+
+### Benchmarks (Apple M4, 10 cores, 16 GB, Python 3.12.15, lightweight profile)
+
+| Workload | 10,000 | 100,000 | 1,000,000 |
+|----------|-------:|--------:|----------:|
+| Generation | 99,539/s | 86,472/s | 82,577/s |
+| Ingestion | 69,197/s | 57,087/s | 21,219/s |
+| Replay | 81,148/s | 48,383/s | 14,889/s |
+
+Ingestion degrades at 1,000,000 because the in-memory repository snapshots its
+whole store per transaction to provide rollback — O(rows) per batch, quadratic
+over a long run. That is the test double, not the system; the PostgreSQL
+repository uses real transactions and copies nothing. Documented rather than
+hidden, because the number would otherwise read as a throughput ceiling.
 
 **CI run 2 (commit `3aa2252`) — all three jobs green:**
 
@@ -146,10 +161,12 @@ vacuous.
     carries passing verification; FAILED means the repair could not succeed
     and the data is still wrong with nobody on it. Such a dataset now reads
     UNTRUSTED, which is the case most deserving of a red marker.
-12. **Editable installs went stale on every new subpackage.** Hatchling's
+12. **Editable installs go stale on every new subpackage.** Hatchling's
     import hook caches its module map at install time, so adding `lineage/`
-    broke every `datatrust` import until reinstall. Now `src/` goes straight
-    onto sys.path.
+    broke every `datatrust` import until reinstall. An attempt to replace the
+    hook with a plain `src/` path entry produced a `.pth` that Python did not
+    honour, so it was reverted; `make reinstall` is the documented remedy.
+    **Still open**, and the honest status is "worked around, not fixed".
 13. **The Kafka consumer would crash on a tombstone.** `message.value()`
    returns `None` for a null-valued record on a compacted topic. Surfaced
    only because CI installs the full dependency set and so type-checks
